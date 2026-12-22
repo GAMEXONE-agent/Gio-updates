@@ -1,0 +1,33 @@
+name: Temporary GIO source transfer
+
+on:
+  push:
+    branches:
+      - gio-v23-source-transfer
+
+permissions:
+  contents: read
+
+jobs:
+  export-source-archives:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out published source packages
+        uses: actions/checkout@v4
+
+      - name: Collect version 21 and version 22 packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p transfer
+          test -s GAMEXONE-GIO-v21-full.zip
+          test -s update.zip
+          test -s version.txt
+          cp GAMEXONE-GIO-v21-full.zip update.zip version.txt transfer/
+
+      - name: Publish temporary transfer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gio-v21-v22-source-transfer
+          path: transfer/
+          retention-days: 1
