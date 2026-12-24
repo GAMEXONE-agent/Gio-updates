@@ -1,0 +1,61 @@
+name: Publish GIO v41 updater files
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".gio-upload-v41/READY"
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validate and publish update files
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, shutil, zipfile, io
+          staging = Path(".gio-upload-v41")
+          chunks = sorted(staging.glob("update-*.b64"))
+          if len(chunks) != 20:
+              raise SystemExit(f"Expected 20 chunks, found {len(chunks)}")
+          encoded = "".join(p.read_text(encoding="ascii").strip() for p in chunks)
+          data = base64.b64decode(encoded, validate=True)
+          expected_size = 549814
+          expected_sha = "cfb500e6c5cff10393f87e2bcbd3a759e3e2b4475d93d863bded67fd55228836"
+          actual_sha = hashlib.sha256(data).hexdigest()
+          if len(data) != expected_size or actual_sha != expected_sha:
+              raise SystemExit(f"Package mismatch: bytes={len(data)}, sha256={actual_sha}")
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              if archive.testzip() is not None:
+                  raise SystemExit("update.zip failed CRC validation")
+              names = [n.replace("\\", "/") for n in archive.namelist()]
+              if not any(n.endswith("app/main.py") for n in names):
+                  raise SystemExit("app/main.py missing from update package")
+          version = (staging / "version.txt").read_text(encoding="utf-8")
+          lines = [line.strip() for line in version.splitlines() if line.strip()]
+          if len(lines) < 3 or lines[0] != "41" or lines[1].lower() != expected_sha:
+              raise SystemExit("version.txt metadata mismatch")
+          Path("update.zip").write_bytes(data)
+          Path("version.txt").write_text(version, encoding="utf-8", newline="\n")
+          Path("README.md").write_text(
+              "# GAMEXONE GIO — Online Updates\n\n"
+              "Current updater release: **v41**.\n\n"
+              "The GIO updater reads version.txt and update.zip from this repository root. "
+              "Do not rename either file.\n\n"
+              "The full source archive is distributed separately as GAMEXONE-GIO-v41-full.zip.\n",
+              encoding="utf-8")
+          shutil.rmtree(staging)
+          workflow = Path(".github/workflows/publish-v41.yml")
+          if workflow.exists():
+              workflow.unlink()
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish GAMEXONE GIO v41 updater"
+          git push
