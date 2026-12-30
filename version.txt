@@ -1,3 +1,0 @@
-83
-bf4a9fbb00fccd02251a17954cb2372ac2fd32489cbf738c0e81ae2d0bce5e03
-GIO v83 - chapter 3 fix, new tools page, one-click actions
